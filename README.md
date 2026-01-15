@@ -63,6 +63,8 @@ mytest
  当前章节教程进度：
 
 - [x] Chapter 0 xv6-loongarch简介
+    - [x] 0.1 内核启动过程
+    - [x] 0.2 中断处理
 - [x] Chapter 1 内存管理
     - [x] 1.1 Sv48页表
     - [x] 1.2 Buddy System简介
