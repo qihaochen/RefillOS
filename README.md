@@ -22,7 +22,7 @@ extern uint64 sys_getcwd(void);
 extern uint64 sys_clone(void);
 ```
 
-···C
+```C
 // 新添加的系统调用
 [SYS_brk]     sys_brk,
 [SYS_getcwd]  sys_getcwd,
