@@ -64,7 +64,7 @@ mytest
 
 - [x] Chapter 0 xv6-loongarch简介
 - [x] Chapter 1 内存管理
-    - [x] 1.1 Sv39页表
+    - [x] 1.1 Sv48页表
     - [x] 1.2 Buddy System简介
     - [x] 1.3 伙伴系统的代码实现
     - [x] 1.4 LoongArch的TLB重填过程
