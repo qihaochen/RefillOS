@@ -1,185 +1,116 @@
-# 关于
+# Chapter0 内核启动与中断处理
 
-> proj95：开源操作系统的LoongArch移植-MIT XV6教学系统
+## xv6-loongarch内核的启动
 
-xv6是 麻省理工的一个教学操作系统，是 Dennis Ritchie 和 Ken Thompson 的 Unix 的重新实现版本 6 (v6)。 被广泛应用于操作系统教学课程，现有x86和[RISC-V](https://github.com/mit-pdos/xv6-riscv)版本。其中x86版本已停止维护和更新。
+1.QEMU加载内核镜像到内存的 0x9000000000200000 地址，此地址根据LoongArch的窗口映射规则，对应的物理地址为0x200000，也就是entry.S中整个内核的入口点被加载到0x200000物理地址处。
 
-LoongArch是由我国龙芯中科研发的自主指令系统（龙芯架构）。
+2.经过entry.S的准备工作，跳转到内核中的main函数，内核开始工作：
 
-本项目将xv6移植到LoongArch平台上，另外移植了部分szu教学实验和Mit6.S081课程实验，撰写了相应的描述文档，在此感谢张福新老师提供的初始xv6-loongarch移植版本。
-
-## 主要问题及解决
-
-- 修复usertests无法通过的问题
-
-kernel/proc.c的`growproc`函数中增加一行`if(sz+n>=MAXVA-PGSIZE)return -1`;
-来防止物理内存大于单进程页表内存的上限而撞到`trampoline`。
-
-![](./imgs/Pasted%20image%2020220605191807.png)
-
-
-并且将usertests的`sbrkmuch`中的`BIG`改小成512*1024。
-![](./imgs/Pasted%20image%2020220605191842.png)
-
-## 实验目录
-
-> 实验说明均在对应分支README
-
-1. [lab-system_call](https://github.com/Junkher/xv6-loongarch/tree/lab-system_call)
-2. [lab-priority_scheduling](https://github.com/Junkher/xv6-loongarch/tree/lab-priority_scheduling)
-3. [lab-util](https://github.com/Junkher/xv6-loongarch/tree/lab-util)
-4. [lab-pagetables](https://github.com/Junkher/xv6-loongarch/tree/lab-pagetables)
-
-
-# xv6-loongarch的安装使用
-
-下面将介绍如何在Ubuntu 20.04中通过QEMU模拟器（在PC上模拟LoongArch硬件）编译xv6并运行。
-
-## 配置交叉编译环境
-
-为了能编译在LoongArch下运行的xv6内核，需要下载交叉编译工具链。
-```sh
-wget https://github.com/loongson/build-tools/releases/download/2022.05.29/loongarch64-clfs-5.0-cross-tools-gcc-full.tar.xz
-
-sudo tar -vxf loongarch64-clfs-5.0-cross-tools-gcc-full.tar.xz -C /opt
+```
+.section .text
+.global _entry
+_entry:
+        la.global   $t0, 0f
+        jirl        $zero, $t0, 0
+0:      li.d        $t0, 0x9000000000000011   # CA, PLV0, 0x9000 xxxx xxxx xxxx
+        csrwr       $t0, LOONGARCH_CSR_DMWIN0
+        li.d        $t0, 0x0000000000000000   
+        csrwr       $t0, LOONGARCH_CSR_DMWIN1
+        csrwr       $t0, LOONGARCH_CSR_DMWIN2
+        csrwr       $t0, LOONGARCH_CSR_DMWIN3
+        csrwr       $t0, LOONGARCH_CSR_TLBRENTRY	
+        li.w	    $t0, 0xb0		      # PLV=0, IE=0, PG=1
+	csrwr	    $t0, LOONGARCH_CSR_CRMD
+        invtlb      0x0,$zero,$zero
+	# set up a stack for C.
+        # stack0 is declared in start.c,
+        # with a 4096-byte stack per CPU.
+        # sp = stack0 + (hartid * 4096)
+     
+        la          $sp, stack0
+        li.d        $a0, 1024*4
+	csrrd       $a1, LOONGARCH_CSR_CPUID
+        addi.d      $tp, $a1, 0
+        addi.d      $a1, $a1, 1
+        mul.d       $a0, $a0, $a1
+        add.d       $sp, $sp, $a0
+	# jump to start() in start.c
+        bl          main
+spin:
+        b           spin
 ```
 
-配置交叉编译工具的环境变量
-```sh
-. setenv.sh
+3.在内核main函数中完成内核各模块的初始化工作，并创建第一个用户态进程init进程，加入到调度队列中，然后运行调度核，内核开始动态调度进程：
+
+```C
+void main()
+{
+   if(cpuid() == 0){
+    consoleinit();
+    printfinit();
+    
+    kinit();         // physical page allocator
+    vminit();        // create kernel page table
+    procinit();      // process table
+    trapinit();      // trap vectors
+    apic_init();     // set up LS7A1000 interrupt controller
+    extioi_init();   // extended I/O interrupt controller
+    binit();         // buffer cache
+    iinit();         // inode table
+    fileinit();      // file table
+    ramdiskinit();   // emulated hard disk
+    userinit();      // first user process
+    __sync_synchronize();
+    started = 1;
+  } else {
+    while(started == 0)
+      ;
+    __sync_synchronize();
+    printf("hart %d starting\n", cpuid());
+  }
+    // 调度核开始运行
+    scheduler(); 
+}
 ```
 
-`setenv.sh`是一个用于设置环境变量的脚本文件
-```sh
-#!/bin/sh
-set -x
-CC_PREFIX=/opt/cross-tools
+4.由init进程执行系统调用，读取文件系统镜像文件fs.img，并加载信息，执行sh用户进程，进入shell，到此内核启动完毕
 
-export PATH=$CC_PREFIX/bin:$PATH
-export LD_LIBRARY_PATH=$CC_PREFIX/lib:$LD_LIBRARY_PATH
-export LD_LIBRARY_PATH=$CC_PREFIX/loongarch64-unknown-linux-gnu/lib/:$LD_LIBRARY_PATH
+## LoongArch的中断处理
 
-set +x
+LoongArch架构中，异常被叫做例外，LoongArch架构的操作系统内核必须要进行中断和例外的处理。
+
+LoongArch的例外分为三种：普通例外、TLB重填例外、机器错误例外，这三种例外分别有三个不同的CSR寄存器：EENTRY、TLBRENTRY、MERRENTRY，分别记录不同的例外处理函数入口。LoongArch的中断被包括在普通例外中，因此所有中断的入口都在普通例外入口处，中断的处理由普通例外统一进行处理。
+
+LoongArch要求实现TLB重填例外的处理函数，由于TLB重填请求非常频繁，因此一般使用一段较规范的、简短的汇编代码进行实现：
+
+```
+.align 12       #保证地址11:0位均为0  符合手册中tlbrentry的11:0只读恒为0的规定
+tlbrHandler:
+        // 保存t0寄存器
+	csrwr		t0, LOONGARCH_CSR_TLBRSAVE
+	csrrd		t0, LOONGARCH_CSR_PGD
+        // 符合Sv48虚拟地址格式，逐级访问页目录项
+        lddir		t0, t0, 3
+        lddir		t0, t0, 2
+        lddir		t0, t0, 1
+	/**
+	 * 取回偶数号页表项
+	 */
+	ldpte		t0, 0
+	/**
+	 * 取回奇数号页表项
+	 */
+	ldpte		t0, 1
+        // 更新TLBELO0和TLBELO1寄存器
+        csrrd		t0, LOONGARCH_CSR_TLBRELO1
+        csrwr           t0, LOONGARCH_CSR_TLBELO1
+        csrrd		t0, LOONGARCH_CSR_TLBRELO0
+        csrwr           t0, LOONGARCH_CSR_TLBELO0
+        // TLB重填
+	tlbfill
+        // 恢复t0寄存器的数据
+	csrrd		t0, LOONGARCH_CSR_TLBRSAVE
+	ertn
 ```
 
-上述的命令只是临时设置环境变量，如需永久设置，可通过修改/etc/profile实现； 
-通过命令检验是否设置成功
-```sh
-loongarch64-unknown-linux-gnu-gcc --version
-```
-
-看到如下提示则说明已正确设置
-![](./imgs/Pasted%20image%2020220528100304.png)
-
-## 编译xv6内核
-
-下载xv6-loongarch
-```
-git clone https://github.com/Junkher/xv6-loongarch.git
-cd xv6-loongarch
-```
-
-开始编译
-```
-make all
-```
-
-终端会输出包括如下部分的编译信息
-![](./imgs/Pasted%20image%2020220528101719.png)
-
-当前路径下会生成`fs.img`文件，`\kernel`下也会生成所有链接时需要的\*.o, \*.d等文件，以及最终的`kernel`二进制文件
-![](./imgs/Pasted%20image%2020220528102004.png)
-
-## QEMU运行xv6-loongarch
-
-```bash
-cd qemu-loongarch-runenv
-```
-
-通过脚本文件`./run_loongarch.sh`的-k参数，指定我们编译好的xv6-loongarch内核，即可启动仿真运行
-```bash
-./run_loongarch.sh -k ../kernel/kernel
-```
-
-启动后如下图所示，按下“Ctrl” + “A”组合键，松开后再按"X"来退出QEMU。
-
-![](./imgs/Pasted%20image%2020220602102051.png)
-
-
-# 调试观察
-
-## GDB工具安装使用
-
-安装一些必要依赖，根据编译时的报错情况自行安装所需依赖
-```sh
-sudo apt install texinfo bison flex libgmp-dev
-```
-
-编译gdb工具，大概需要等待几分钟的时间
-```sh
-git clone https://github.com/foxsen/binutils-gdb 
-cd inutils-gdb 
-git checkout loongarch-v2022-03-10 
-mkdir build 
-cd build 
-../configure --target=loongarch64-unknown-linux-gnu --prefix=/opt/gdb 
-make 
-make install
-```
-
-查看自定义的安装路径下的文件，如下图所示
-![](./imgs/Pasted%20image%2020220602095832.png)
-
-
-## GDB调试观察
-
-使用-D参数启动调试模式，实际上是执行调试服务器gdbserver的角色，默认监听TCP::1234端口，等待gdb客户端的接入。
-```sh
-./run_loongarch.sh -k ../kernel/kernel -D
-```
-
-![](./imgs/Pasted%20image%2020220602105307.png)
-
-此时在另一个终端上启动gdb，并指定被调试对象(编译好的kernel文件路径)
-```bash
-/opt/gdb/bin/loongarch64-unknown-linux-gnu-gdb ../kernel/kernel
-```
-
-![](./imgs/Pasted%20image%2020220602105953.png)
-
-
-在gdb命令提示符下执行`target remote :1234`命令连接到xv6目标系统上
-```gdb
-target remote :1234
-```
-
-![](./imgs/Pasted%20image%2020220602110048.png)
-
-使用`b`命令在kernel/main.c的函数入口设置断点，并使用`c`命令继续执行xv6内核代码，直到碰到断点
-![](./imgs/Pasted%20image%2020220602111325.png)
-
-此时xv6的输出窗口中显示了相应的启动过程，但由于设置了断点，仍未到达shell的初始化。
-![](./imgs/Pasted%20image%2020220602111602.png)
-
-## GDB调试基本指令
-
-### 运行命令
-
-- r(run)
-- c(continue)
-- n(next)
-- s(step)
-- q(quit)
-
-### 断点
-
-- b(break n 
-
-### 查看运行信息
-
-- i(info) stack
-- i register
-- i thread
-
-
-# 
+对于机器例外，只设置入口，处理函数暂时不做实现，仅打印出错信息。
