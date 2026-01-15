@@ -1,4 +1,4 @@
-# Chapter 2 进程调度
+# Chapter2 进程调度
 
 ## 2.1 MLFQ算法
 
