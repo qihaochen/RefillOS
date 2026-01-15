@@ -62,7 +62,7 @@ struct ext4_super_block {
 };
 ```
 
-修改原有的superblock结构体：
+为保持兼容，仍使用原来的superblock结构体，但要进行部分修改：
 
 ```C
 struct superblock {
