@@ -46,7 +46,7 @@ entry("getcwd");
 entry("clone");
 ```
 
-最后，开始进行系统调用底层逻辑的实现，根据是进程相关还是文件相关，添加到sysproc.c或sysfile.c中：
+最后，开始进行系统调用底层逻辑的实现，根据是进程相关还是文件相关，添加到sysproc.c或sysfile.c中，以新添加的系统调用为例：
 
 sysproc.c:
 
