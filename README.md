@@ -173,7 +173,7 @@ uint64 sys_getcwd(void) {
 
 根据oscomp官网提供的测试程序，在user中添加新的测试文件mytest.c，编译到文件系统镜像中，进行oscomp的系统调用测试：
 
-![输入图片说明](imgs/4-1.png)
+![输入图片说明](imgs/4-2.png)
 
 
 
