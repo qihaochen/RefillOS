@@ -62,21 +62,21 @@ mytest
 
  当前章节教程进度：
 
-- [x] Chapter 0 xv6-loongarch简介
+- [x] Chapter0 xv6-loongarch简介
     - [x] 0.1 内核启动过程
     - [x] 0.2 中断处理
-- [x] Chapter 1 内存管理
+- [x] Chapter1 内存管理
     - [x] 1.1 Sv48页表
     - [x] 1.2 Buddy System简介
     - [x] 1.3 伙伴系统的代码实现
     - [x] 1.4 LoongArch的TLB重填过程
-- [x] Chapter 2 进程调度
+- [x] Chapter2 进程调度
     - [x] 2.1 MLFQ算法
     - [x] 2.2 进程控制块、调度核等对MLFQ的适配
     - [x] 2.3 MLFQ的代码实现
-- [x] Chapter 3 文件系统
+- [x] Chapter3 文件系统
     - [x] 3.1 对ext4格式的初步支持
     - [x] 3.2 修改mkfs
-- [x] Chapter 4 系统调用
+- [x] Chapter4 系统调用
     - [x] 4.1 添加新的系统调用
     - [x] 4.2 添加oscomp初赛测试程序
