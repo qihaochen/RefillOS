@@ -4,7 +4,11 @@
 
 ## RefillOS简介
 
-RefillOS基于已有的xv6-loongarch进行构建优化，是一个运行在LoongArch64架构上、主要由C语言编写的操作系统内核。RefillOS在xv6-loongarch的基础上所做的增量工作主要有：
+RefillOS基于已有的xv6-loongarch进行构建优化，是一个运行在LoongArch64架构上、主要由C语言编写的操作系统内核。
+
+仓库地址 : `https://gitee.com/qhc24/refill-os/`
+
+RefillOS在xv6-loongarch的基础上所做的增量工作主要有：
 
 1.使用伙伴系统(buddy system)分配算法优化动态内存管理，提高内存运用率并减少碎片。
 
